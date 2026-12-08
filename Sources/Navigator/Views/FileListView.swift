@@ -7,18 +7,26 @@ struct FileListView: View {
     let openInNewTab: (URL) -> Void
 
     @EnvironmentObject private var favorites: Favorites
+    @ObservedObject private var clipboard = FileClipboard.shared
     @FocusState private var isFocused: Bool
+    @State private var properties: PropertiesTarget?
+
+    private static let f2 = KeyEquivalent(Character(UnicodeScalar(UInt16(NSF2FunctionKey))!))
 
     var body: some View {
         Table(tab.displayedItems, selection: $tab.selection, sortOrder: $tab.sortOrder) {
             TableColumn("Name", value: \.name) { item in
                 HStack(spacing: 6) {
                     FileIcon(url: item.url)
-                    Text(item.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if tab.renamingURL?.path == item.url.path {
+                        RenameField(item: item) { tab.commitRename(item.url, to: $0) }
+                    } else {
+                        Text(item.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
-                .opacity(item.isHidden ? 0.55 : 1)
+                .opacity(item.isHidden || clipboard.isCut(item.url) ? 0.55 : 1)
             }
             .width(min: 180, ideal: 320)
 
@@ -47,10 +55,29 @@ struct FileListView: View {
         } primaryAction: { urls in
             open(urls)
         }
+        // While a name is being edited, these keys belong to the text field.
         .onKeyPress(.return) {
+            guard tab.renamingURL == nil else { return .ignored }
             open(tab.selection)
             return .handled
         }
+        .onKeyPress(Self.f2) {
+            guard tab.renamingURL == nil, tab.selection.count == 1, let url = tab.selection.first else { return .ignored }
+            tab.beginRename(url)
+            return .handled
+        }
+        // Delete (forward delete) or ⌘⌫ moves the selection to the Trash.
+        .onKeyPress(keys: [.delete, .deleteForward]) { press in
+            guard tab.renamingURL == nil, !tab.selection.isEmpty else { return .ignored }
+            if press.key == .delete && !press.modifiers.contains(.command) { return .ignored }
+            tab.moveToTrash(Array(tab.selection))
+            return .handled
+        }
+        // Hand the keyboard back to the list when a rename ends.
+        .onChange(of: tab.renamingURL) { _, renaming in
+            if renaming == nil { isFocused = true }
+        }
+        .sheet(item: $properties) { PropertiesView(target: $0) }
         // The list gets keyboard focus on launch and whenever a tab is shown
         // (this view is rebuilt per tab), so arrow keys work straight away.
         .focused($isFocused)
@@ -83,33 +110,66 @@ struct FileListView: View {
 
     @ViewBuilder
     private func menu(for urls: Set<URL>) -> some View {
+        let canPaste = !clipboard.fileURLs.isEmpty
         if urls.isEmpty {
-            Button("New Folder") { createFolder() }
+            Menu("New") {
+                Button("Folder") { tab.newFolder() }
+                Button("Text Document") { tab.newTextDocument() }
+            }
+            Button("Paste") { tab.paste() }
+                .disabled(!canPaste)
             Button("Refresh") { tab.reload() }
             Divider()
             Button(tab.showHidden ? "Hide Hidden Files" : "Show Hidden Files") { tab.showHidden.toggle() }
-            Button("Open in Terminal") { openInTerminal(tab.url) }
+            Button("Open in Terminal") { NSWorkspace.shared.openInTerminal([tab.url]) }
+            if NSWorkspace.shared.isVSCodeInstalled {
+                Button("Open in VS Code") { NSWorkspace.shared.openInVSCode([tab.url]) }
+            }
+            Divider()
+            Button("Properties") { properties = PropertiesTarget(urls: [tab.url]) }
         } else {
             let items = selectedItems(urls)
+            let targets = items.map(\.url)
+            let onlyFolder = items.count == 1 && items[0].isFolder ? items[0] : nil
+
             Button("Open") { open(urls) }
             if items.contains(where: \.isFolder) {
                 Button("Open in New Tab") { items.filter(\.isFolder).forEach { openInNewTab($0.url) } }
             }
             if !items.contains(where: \.isFolder) {
-                OpenWithMenu(files: items.map(\.url))
+                OpenWithMenu(files: targets)
             }
-            Divider()
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url)) }
-            Button("Copy Path") { copyPaths(items.map(\.url)) }
-            if items.count == 1, let folder = items.first, folder.isFolder {
-                if favorites.isPinned(folder.url) {
-                    Button("Unpin from Quick access") { favorites.unpin(folder.url) }
-                } else {
-                    Button("Pin to Quick access") { favorites.pin(folder.url) }
+            if items.allSatisfy(\.isFolder) {
+                Button("Open in Terminal") { NSWorkspace.shared.openInTerminal(targets) }
+                if NSWorkspace.shared.isVSCodeInstalled {
+                    Button("Open in VS Code") { NSWorkspace.shared.openInVSCode(targets) }
                 }
             }
             Divider()
-            Button("Move to Trash") { moveToTrash(items.map(\.url)) }
+            Button("Cut") { tab.cut(targets) }
+            Button("Copy") { tab.copy(targets) }
+            if let onlyFolder {
+                Button("Paste into Folder") { tab.paste(into: onlyFolder.url) }
+                    .disabled(!canPaste)
+            }
+            Button("Copy Path") { copyPaths(targets) }
+            Divider()
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(targets) }
+            Button("Compress to ZIP File") { tab.compress(targets) }
+            if let onlyFolder {
+                if favorites.isPinned(onlyFolder.url) {
+                    Button("Unpin from Quick access") { favorites.unpin(onlyFolder.url) }
+                } else {
+                    Button("Pin to Quick access") { favorites.pin(onlyFolder.url) }
+                }
+            }
+            Divider()
+            if items.count == 1 {
+                Button("Rename") { tab.beginRename(targets[0]) }
+            }
+            Button("Move to Trash") { tab.moveToTrash(targets) }
+            Divider()
+            Button("Properties") { properties = PropertiesTarget(urls: targets) }
         }
     }
 
@@ -131,46 +191,81 @@ struct FileListView: View {
         }
     }
 
-    private func createFolder() {
-        let fm = FileManager.default
-        var name = "New Folder"
-        var counter = 2
-        while fm.fileExists(atPath: tab.url.appendingPathComponent(name).path) {
-            name = "New Folder (\(counter))"
-            counter += 1
-        }
-        let url = tab.url.appendingPathComponent(name)
-        do {
-            try fm.createDirectory(at: url, withIntermediateDirectories: false)
-            tab.selection = [url.standardizedFileURL]
-        } catch {
-            NSAlert(error: error).runModal()
-        }
-    }
-
-    private func moveToTrash(_ urls: [URL]) {
-        for url in urls {
-            do {
-                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            } catch {
-                NSAlert(error: error).runModal()
-                return
-            }
-        }
-    }
-
     private func copyPaths(_ urls: [URL]) {
         let board = NSPasteboard.general
         board.clearContents()
         board.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
     }
 
-    private func openInTerminal(_ url: URL) {
-        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
-        NSWorkspace.shared.open([url], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
-    }
-
     static func formatSize(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+/// The inline name editor shown in the list while renaming.
+private struct RenameField: View {
+    let item: FileItem
+    /// Called once with the new name, or nil if the rename was cancelled.
+    let finish: (String?) -> Void
+
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+
+    init(item: FileItem, finish: @escaping (String?) -> Void) {
+        self.item = item
+        self.finish = finish
+        _text = State(initialValue: item.name)
+    }
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.plain)
+            .foregroundStyle(Color(nsColor: .textColor))
+            .padding(.horizontal, 3)
+            .background(Color(nsColor: .textBackgroundColor))
+            .overlay(Rectangle().strokeBorder(Color.accentColor))
+            .focused($isFocused)
+            .onAppear {
+                isFocused = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { selectNameWithoutExtension() }
+            }
+            .onSubmit { finish(text) }
+            .onExitCommand { finish(nil) }
+            // Clicking away keeps the new name, like Explorer.
+            .onChange(of: isFocused) { _, focused in
+                if !focused { finish(text) }
+            }
+    }
+
+    /// Like Explorer, start with the name selected but not the extension.
+    private func selectNameWithoutExtension() {
+        guard !item.isFolder, let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+        let stem = (item.name as NSString).deletingPathExtension
+        guard !stem.isEmpty, stem != item.name else { return }
+        editor.setSelectedRange(NSRange(location: 0, length: (stem as NSString).length))
+    }
+}
+
+extension NSWorkspace {
+    private static let terminalID = "com.apple.Terminal"
+    private static let vsCodeID = "com.microsoft.VSCode"
+
+    var isVSCodeInstalled: Bool {
+        urlForApplication(withBundleIdentifier: Self.vsCodeID) != nil
+    }
+
+    /// Opens a Terminal window at each of the given folders.
+    func openInTerminal(_ folders: [URL]) {
+        open(folders, withBundleIdentifier: Self.terminalID)
+    }
+
+    /// Opens a VS Code window for each of the given folders.
+    func openInVSCode(_ folders: [URL]) {
+        open(folders, withBundleIdentifier: Self.vsCodeID)
+    }
+
+    private func open(_ urls: [URL], withBundleIdentifier id: String) {
+        guard let app = urlForApplication(withBundleIdentifier: id) else { return }
+        open(urls, withApplicationAt: app, configuration: OpenConfiguration())
     }
 }

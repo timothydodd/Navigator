@@ -128,6 +128,10 @@ private struct SidebarRow: View {
         .onTapGesture { context.navigate(url) }
         .contextMenu {
             Button("Open in New Tab") { context.openInNewTab(url) }
+            Button("Open in Terminal") { NSWorkspace.shared.openInTerminal([url]) }
+            if NSWorkspace.shared.isVSCodeInstalled {
+                Button("Open in VS Code") { NSWorkspace.shared.openInVSCode([url]) }
+            }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Divider()
             if favorites.isPinned(url) {

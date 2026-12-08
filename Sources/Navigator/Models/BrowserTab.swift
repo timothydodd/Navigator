@@ -16,6 +16,8 @@ final class BrowserTab: ObservableObject, Identifiable {
     @Published var selection = Set<URL>()
     @Published var filter = ""
     @Published var isEditingPath = false
+    /// The item whose name is being edited in the list, if any.
+    @Published var renamingURL: URL?
     @Published var sortOrder: [KeyPathComparator<FileItem>] = [KeyPathComparator(\.name)] {
         didSet { resort() }
     }
@@ -24,7 +26,8 @@ final class BrowserTab: ObservableObject, Identifiable {
     }
 
     private var rawItems: [FileItem] = []
-    private var pendingSelection: URL?
+    /// Paths to select once the next load finishes.
+    private var pendingSelection = Set<String>()
     private var loadTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private let watcher = DirectoryWatcher()
@@ -86,11 +89,17 @@ final class BrowserTab: ObservableObject, Identifiable {
         selection = []
         filter = ""
         isEditingPath = false
-        pendingSelection = selecting?.standardizedFileURL
-        reload()
+        renamingURL = nil
+        reload(selecting: selecting.map { [$0] } ?? [])
     }
 
     // MARK: Loading
+
+    /// Reloads, then selects the given items (e.g. ones just created or renamed).
+    func reload(selecting urls: [URL]) {
+        pendingSelection = Set(urls.map(\.path))
+        reload()
+    }
 
     func reload() {
         loadTask?.cancel()
@@ -115,13 +124,16 @@ final class BrowserTab: ObservableObject, Identifiable {
             self.resort()
             self.isLoading = false
 
-            let valid = Set(self.items.map(\.id))
-            if let pending = self.pendingSelection, valid.contains(pending) {
-                self.selection = [pending]
+            let pending = Set(self.items.filter { self.pendingSelection.contains($0.url.path) }.map(\.id))
+            if pending.isEmpty {
+                self.selection.formIntersection(Set(self.items.map(\.id)))
             } else {
-                self.selection.formIntersection(valid)
+                self.selection = pending
             }
-            self.pendingSelection = nil
+            self.pendingSelection = []
+            if let renaming = self.renamingURL, !self.items.contains(where: { $0.url.path == renaming.path }) {
+                self.renamingURL = nil
+            }
 
             if self.watchedURL != target {
                 self.watcher.watch(target)

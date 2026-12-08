@@ -21,6 +21,19 @@ struct NavigatorCommands: Commands {
                 .keyboardShortcut("w", modifiers: [.command, .shift])
         }
 
+        // Cut, Copy and Paste work on files, unless a text field is being edited.
+        CommandGroup(replacing: .pasteboard) {
+            Button("Cut") { edit(#selector(NSText.cut(_:))) { $0.cut(Array($0.selection)) } }
+                .keyboardShortcut("x")
+            Button("Copy") { edit(#selector(NSText.copy(_:))) { $0.copy(Array($0.selection)) } }
+                .keyboardShortcut("c")
+            Button("Paste") { edit(#selector(NSText.paste(_:))) { $0.paste() } }
+                .keyboardShortcut("v")
+            Divider()
+            Button("Select All") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                .keyboardShortcut("a")
+        }
+
         CommandGroup(after: .toolbar) {
             Button("Refresh") { window?.current.reload() }
                 .keyboardShortcut("r")
@@ -55,6 +68,14 @@ struct NavigatorCommands: Commands {
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Previous Tab") { window?.selectPreviousTab() }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
+        }
+    }
+
+    private func edit(_ textAction: Selector, files: (BrowserTab) -> Void) {
+        if NSApp.keyWindow?.firstResponder is NSText {
+            NSApp.sendAction(textAction, to: nil, from: nil)
+        } else if let window {
+            files(window.current)
         }
     }
 

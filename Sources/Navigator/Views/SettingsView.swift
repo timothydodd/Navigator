@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @StateObject private var access = DiskAccess()
     @AppStorage(SidebarLayout.widthKey) private var sidebarWidth = SidebarLayout.defaultWidth
+    @AppStorage(OpenWithPreferences.askToSetDefaultKey) private var asksToSetDefault = true
 
     var body: some View {
         Form {
@@ -47,6 +48,10 @@ struct SettingsView: View {
             } footer: {
                 Button("Manage individual folder permissions…") { access.openFilesAndFoldersSettings() }
                     .buttonStyle(.link)
+            }
+
+            Section("Open With") {
+                Toggle("Ask to make an app the default after choosing it", isOn: $asksToSetDefault)
             }
 
             Section("Sidebar") {
