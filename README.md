@@ -54,6 +54,20 @@ otherwise. Set `SIGN_IDENTITY="..."` to pick a specific certificate. With
 ad-hoc signing, macOS treats every rebuild as a new app and forgets the
 permissions you granted.
 
+## Releases
+
+Push a version tag (`git tag v1.2.0 && git push origin v1.2.0`). The Release
+workflow builds a universal `Navigator.app` with the version from the tag,
+zips it as `Navigator-<version>-macos-universal.zip` and publishes it to
+Drydock (`https://registry.dodd.rocks/p/navigator`) from the self-hosted
+`drydock` runner. Notes come from the GitHub release body, the annotated tag
+message or the commits since the previous tag.
+
+Only that build checks Drydock for updates (at launch and from Navigator →
+Check for Updates…). The updater is compiled in with `-DDRYDOCK_UPDATES`;
+`swift run`, `bundle.sh` and `install.sh` builds leave it out. To try it
+locally: `SWIFT_BUILD_FLAGS="-Xswiftc -DDRYDOCK_UPDATES" APP_VERSION=0.0.1 scripts/bundle.sh`.
+
 ## Permissions
 
 macOS asks before an app can read folders such as Desktop, Documents and

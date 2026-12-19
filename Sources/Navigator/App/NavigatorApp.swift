@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         // We draw our own tabs, so turn off macOS's automatic window tabbing.
         NSWindow.allowsAutomaticWindowTabbing = false
+        #if DRYDOCK_UPDATES
+        MainActor.assumeIsolated { DrydockUpdater.shared.start() }
+        #endif
     }
 
     /// Quit when the last window is closed with the red X, so the app doesn't
@@ -30,7 +33,12 @@ struct NavigatorApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 740)
-        .commands { NavigatorCommands() }
+        .commands {
+            NavigatorCommands()
+            #if DRYDOCK_UPDATES
+            DrydockUpdateCommands()
+            #endif
+        }
 
         Settings {
             SettingsView()
