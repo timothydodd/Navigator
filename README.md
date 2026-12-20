@@ -59,7 +59,8 @@ permissions you granted.
 Releases are built and published on Tim's Mac, not in CI. Tag the version
 (`git tag -a v1.2.0 -m "What's new" && git push origin v1.2.0`), then run
 `scripts/release-mac.sh`: it builds a universal `Navigator.app` with the
-updater, zips it as `Navigator-<version>-macos-universal.zip` and publishes it
+updater, zips it as `Navigator-<version>-macos-universal.zip`, makes a
+`Navigator-<version>-macos-universal.dmg` installer and publishes both
 to Drydock (`https://registry.dodd.rocks/p/navigator`). Notes come from the
 GitHub release body, the annotated tag message or the commits since the
 previous tag.
