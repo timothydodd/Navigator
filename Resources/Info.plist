@@ -36,5 +36,7 @@
     <string>Navigator shows the files on removable drives.</string>
     <key>NSNetworkVolumesUsageDescription</key>
     <string>Navigator shows the files on network drives.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Navigator checks registry.dodd.rocks on your home network for updates.</string>
 </dict>
 </plist>
