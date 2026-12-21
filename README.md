@@ -75,7 +75,8 @@ locally: `SWIFT_BUILD_FLAGS="-Xswiftc -DDRYDOCK_UPDATES" APP_VERSION=0.0.1 scrip
 macOS asks before an app can read folders such as Desktop, Documents and
 Downloads. To browse everything without prompts, turn on **Full Disk Access**
 for Navigator in System Settings → Privacy & Security. Navigator's Settings
-window (⌘,) shows whether it is on and links to the right pane.
+window (⌘,) shows whether it is on and links to the right pane (on macOS 27.3 and later, to Privacy &
+Security, where you open Full Disk Access yourself: Apple removed the direct link).
 
 When you launch with `swift run` or from Xcode, macOS gives the permissions to
 Terminal or Xcode instead, so use the built `Navigator.app` to set them up.

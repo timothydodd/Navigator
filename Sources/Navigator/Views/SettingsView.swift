@@ -21,7 +21,7 @@ struct SettingsView: View {
                 }
 
                 if !access.hasFullDiskAccess {
-                    Text("Turn on Full Disk Access so Navigator can open every folder without asking each time. In System Settings, switch on **Navigator**. If it isn't listed, click **+** and choose Navigator.app (use **Show Navigator in Finder** to find it), then quit and reopen Navigator.")
+                    Text("Turn on Full Disk Access so Navigator can open every folder without asking each time. \(DiskAccess.canLinkToFullDiskAccess ? "In System Settings," : "In System Settings, open Full Disk Access near the bottom of Privacy & Security, then") switch on **Navigator**. If it isn't listed, click **+** and choose Navigator.app (use **Show Navigator in Finder** to find it), then quit and reopen Navigator.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -35,7 +35,7 @@ struct SettingsView: View {
                 }
 
                 HStack {
-                    Button("Open Full Disk Access Settings…") { access.openFullDiskAccessSettings() }
+                    Button(DiskAccess.canLinkToFullDiskAccess ? "Open Full Disk Access Settings…" : "Open Privacy & Security Settings…") { access.openFullDiskAccessSettings() }
                         .buttonStyle(.borderedProminent)
                         .disabled(access.hasFullDiskAccess)
                     Button("Show Navigator in Finder") { access.revealAppInFinder() }

@@ -35,9 +35,18 @@ final class DiskAccess: ObservableObject {
         Bundle.main.bundleURL.pathExtension == "app"
     }
 
+    /// macOS 27.3 dropped the link to the Full Disk Access list, so there this opens Privacy & Security
+    /// and the user picks Full Disk Access from it.
+    static var canLinkToFullDiskAccess: Bool {
+        if #available(macOS 27.3, *) { return false }
+        return true
+    }
+
     func openFullDiskAccessSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-        NSWorkspace.shared.open(url)
+        let link = Self.canLinkToFullDiskAccess
+            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+            : "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+        NSWorkspace.shared.open(URL(string: link)!)
     }
 
     func openFilesAndFoldersSettings() {
