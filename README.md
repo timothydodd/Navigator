@@ -110,7 +110,7 @@ Resources                  Info.plist and app icon
 scripts                    Bundle, install and icon scripts
 ```
 
-The app icon is drawn in code. Run `scripts/make-icon.sh` to regenerate it.
+The app icon is `Resources/AppIcon-1024.png`, packed into `Resources/AppIcon.icns` with `iconutil`.
 
 ## License
 
